@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>租房地图导航 · UI 原型</title>
+<!-- Leaflet CSS/JS（CDN：unpkg，预览 webview 已验证可达）-->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root{
+    --bg:#f7fafc; --surface:#fff; --border:#e2e8f0;
+    --text:#1a202c; --text-2:#718096;
+    --primary:#2b6cb0; --primary-d:#2c5282; --primary-bg:#ebf4ff;
+    --price:#e6531e; --subway:#38a169; --center:#d53f8c;
+    --warning:#dd6b20; --danger:#e53e3e; --skeleton:#edf2f7;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,"PingFang SC","Microsoft YaHei",Inter,system-ui,sans-serif;
+    color:var(--text); background:var(--bg); overflow:hidden;
+  }
+  .app{display:flex;flex-direction:column;height:100%}
+  .topbar{
+    height:52px;flex:0 0 52px;display:flex;align-items:center;gap:16px;
+    padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border);
+    box-shadow:0 1px 2px rgba(0,0,0,.04);z-index:1000;
+  }
+  .brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
+  .brand .logo{width:24px;height:24px;border-radius:6px;background:linear-gradient(135deg,var(--primary),var(--center));display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px}
+  .city-pick{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--text-2);cursor:pointer;padding:4px 8px;border-radius:6px}
+  .city-pick:hover{background:var(--skeleton)}
+  .spacer{flex:1}
+  .demo-bar{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-2)}
+  .demo-bar select{font:inherit;font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--text)}
+  .body{flex:1;display:flex;min-height:0}
+  .panel{
+    width:380px;flex:0 0 380px;display:flex;flex-direction:column;
+    background:var(--surface);border-right:1px solid var(--border);min-height:0;
+  }
+  .map-wrap{flex:1;min-width:0;position:relative}
+  #map{position:absolute;inset:0;background:#eef2f7}
+  .filter{padding:12px 14px;border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:5}
+  .filter .row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+  .filter .row:last-child{margin-bottom:0}
+  .addr{
+    flex:1;display:flex;align-items:center;border:1px solid var(--border);
+    border-radius:8px;padding:0 10px;height:36px;background:#fff;transition:border-color .15s;
+  }
+  .addr:focus-within{border-color:var(--primary)}
+  .addr .city{font-size:12px;color:var(--text-2);padding-right:8px;border-right:1px solid var(--border);margin-right:8px}
+  .addr input{border:0;outline:0;flex:1;font:inherit;font-size:13px;background:transparent}
+  .price-pick{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{
+    font-size:12px;padding:5px 10px;border:1px solid var(--border);border-radius:999px;
+    background:#fff;color:var(--text-2);cursor:pointer;transition:all .12s;
+  }
+  .chip:hover{border-color:var(--primary);color:var(--primary)}
+  .chip.active{background:var(--primary);border-color:var(--primary);color:#fff}
+  .seg{display:flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+  .seg button{
+    flex:1;font:inherit;font-size:12px;padding:6px 0;border:0;background:#fff;color:var(--text-2);cursor:pointer;
+  }
+  .seg button+.seg button{border-left:1px solid var(--border)}
+  .seg button.active{background:var(--primary-bg);color:var(--primary);font-weight:600}
+  .seg.mini button{padding:3px 8px;font-size:11px}
+  .seg-wrap{flex:1}
+  .seg-label{font-size:11px;color:var(--text-2);margin-bottom:4px}
+  .btn-search{
+    width:100%;height:38px;border:0;border-radius:8px;background:var(--primary);color:#fff;
+    font:inherit;font-weight:600;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;
+  }
+  .btn-search:hover{background:var(--primary-d)}
+  .btn-search:disabled{background:#a0aec0;cursor:not-allowed}
+  .spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .summary{padding:8px 14px;font-size:12px;color:var(--text-2);border-bottom:1px solid var(--border);background:var(--bg);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .summary .count{color:var(--text);font-weight:600}
+  .summary .err{color:var(--warning)}
+  .summary .hint{color:var(--text-2)}
+  .list{flex:1;overflow-y:auto;padding:8px}
+  .card{
+    position:relative;background:var(--surface);border:1px solid var(--border);border-radius:8px;
+    padding:10px 12px 10px 14px;margin-bottom:8px;cursor:pointer;transition:all .12s;
+  }
+  .card:hover{border-color:var(--primary);box-shadow:0 2px 8px rgba(43,108,176,.1)}
+  .card.active{border-color:var(--primary);background:var(--primary-bg);box-shadow:0 2px 10px rgba(43,108,176,.18)}
+  .card.active::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--primary)}
+  .card .c-top{display:flex;align-items:baseline;gap:8px;margin-bottom:4px}
+  .card .idx{font-size:12px;color:var(--text-2);font-weight:700;flex:0 0 auto}
+  .card .title{font-size:13px;font-weight:600;color:var(--text);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .card .price{font-size:18px;font-weight:700;color:var(--price);flex:0 0 auto}
+  .card .price .u{font-size:11px;font-weight:500;color:var(--text-2);margin-left:1px}
+  .card .c-mid{font-size:12px;color:var(--text-2);margin-bottom:6px;display:flex;gap:6px;align-items:center}
+  .badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;display:inline-flex;align-items:center;gap:3px}
+  .badge.dist{background:var(--skeleton);color:var(--text-2)}
+  .badge.subway{background:var(--subway);color:#fff}
+  .card .c-bot{font-size:11px;color:var(--text-2)}
+  .skel-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:8px}
+  .skel{background:var(--skeleton);border-radius:4px;animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+  .skel.l1{height:16px;width:60%;margin-bottom:8px}
+  .skel.l2{height:12px;width:80%;margin-bottom:6px}
+  .skel.l3{height:12px;width:45%}
+  .skel.p{height:18px;width:50px;float:right}
+  .state-view{padding:32px 24px;text-align:center;color:var(--text-2);font-size:13px}
+  .state-view .ico{font-size:40px;margin-bottom:12px;display:block}
+  .state-view h4{font-size:14px;color:var(--text);margin-bottom:6px;font-weight:600}
+  .state-view .act{margin-top:12px;display:inline-block}
+  .state-view .act button{font:inherit;font-size:13px;padding:6px 14px;border-radius:6px;border:1px solid var(--primary);background:#fff;color:var(--primary);cursor:pointer}
+  .state-view .act button.primary{background:var(--primary);color:#fff}
+  .state-view.err-warning{border-left:3px solid var(--warning)}
+  .state-view.err-danger{border-left:3px solid var(--danger)}
+  .map-mask{position:absolute;inset:0;background:rgba(255,255,255,.6);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;z-index:500;font-size:13px;color:var(--text-2)}
+  .map-mask .big{width:32px;height:32px;border:3px solid var(--skeleton);border-top-color:var(--primary);border-radius:50%;animation:spin .8s linear infinite}
+  .legend{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.95);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;color:var(--text-2);z-index:400;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+  .legend div{display:flex;align-items:center;gap:6px;margin:2px 0}
+  .legend .dot{width:10px;height:10px;border-radius:50%}
+  .route-info{position:absolute;right:12px;top:12px;background:#fff;border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--text);z-index:400;box-shadow:0 2px 10px rgba(0,0,0,.1);display:flex;align-items:center;gap:10px}
+  .route-info .x{cursor:pointer;color:var(--text-2);font-size:14px}
+  .route-info .x:hover{color:var(--danger)}
+  /* 诊断条：脚本/地图加载失败时显示 */
+  #diag{
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    max-width:80%;padding:14px 18px;background:#fff;border:1px solid var(--danger);
+    border-radius:8px;color:var(--danger);font-size:13px;z-index:600;display:none;
+    box-shadow:0 4px 20px rgba(0,0,0,.15);text-align:center;line-height:1.5;
+  }
+  #diag.ok{border-color:var(--subway);color:var(--subway)}
+  #diag small{display:block;color:var(--text-2);margin-top:6px;font-size:11px}
+  /* 自定义标记 */
+  .rental-pin{display:flex;flex-direction:column;align-items:center;cursor:pointer}
+  .rental-pin .num{width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid var(--primary);color:var(--primary);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;transition:transform .15s}
+  .rental-pin .tag{margin-top:2px;background:#fff;border:1px solid var(--border);border-radius:4px;padding:0 5px;font-size:11px;font-weight:700;color:var(--price);box-shadow:0 1px 3px rgba(0,0,0,.12);white-space:nowrap}
+  .rental-pin.sel .num{transform:scale(1.18);background:var(--primary);color:#fff;border-color:var(--primary-d)}
+  .rental-pin.sel .tag{background:var(--primary);color:#fff;border-color:var(--primary)}
+  .center-pin{display:flex;flex-direction:column;align-items:center}
+  .center-pin .dot{width:14px;height:14px;border-radius:50%;background:var(--center);border:3px solid #fff;box-shadow:0 0 0 2px var(--center),0 2px 6px rgba(0,0,0,.3)}
+  .center-pin .lbl{margin-top:3px;background:var(--center);color:#fff;font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;white-space:nowrap}
+  /* Leaflet popup 圆角阴影（覆盖默认样式）*/
+  .leaflet-popup-content-wrapper{border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);padding:0}
+  .leaflet-popup-content{margin:0;width:auto!important}
+  .leaflet-popup-tip{box-shadow:0 4px 16px rgba(0,0,0,.15)}
+  .leaflet-container{font-family:inherit}
+  .pop{padding:12px 14px;width:240px}
+  .pop .p-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px}
+  .pop .p-title{font-size:13px;font-weight:600;color:var(--text);flex:1;line-height:1.3}
+  .pop .p-price{font-size:17px;font-weight:700;color:var(--price);flex:0 0 auto}
+  .pop .p-price .u{font-size:11px;color:var(--text-2);font-weight:500}
+  .pop .p-sub{font-size:12px;color:var(--text-2);margin-bottom:8px}
+  .pop hr{border:0;border-top:1px solid var(--border);margin:6px 0 8px}
+  .pop .p-line{font-size:12px;color:var(--text);margin-bottom:4px;display:flex;align-items:center;gap:5px}
+  .pop .p-line .em{color:var(--subway);font-weight:600}
+  .pop .p-line .real{color:var(--subway);font-size:10px}
+  .pop .p-acts{display:flex;gap:8px;margin-top:10px;align-items:center}
+  .pop .p-acts button{font:inherit;font-size:12px;padding:5px 10px;border-radius:6px;cursor:pointer}
+  .pop .btn-nav{border:1px solid var(--primary);background:#fff;color:var(--primary)}
+  .pop .btn-nav:hover{background:var(--primary-bg)}
+  .pop .btn-link{border:0;background:transparent;color:var(--text-2);text-decoration:underline;margin-left:auto}
+  @media(max-width:1023px){.panel{width:320px;flex-basis:320px}}
+  @media(max-width:767px){
+    .body{flex-direction:column}
+    .panel{width:100%;flex:0 0 auto;max-height:45vh;border-right:0;border-top:1px solid var(--border);order:2}
+    .map-wrap{order:1}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand"><span class="logo">租</span><span>租房地图导航</span></div>
+    <div class="city-pick">北京 ▾</div>
+    <div class="spacer"></div>
+    <div class="demo-bar">
+      演示状态
+      <select id="demoState">
+        <option value="normal">正常结果</option>
+        <option value="loading">加载中</option>
+        <option value="empty">空结果</option>
+        <option value="beike">贝壳未登录</option>
+        <option value="quota">高德配额超限</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="body">
+    <aside class="panel">
+      <div class="filter">
+        <div class="row">
+          <div class="addr">
+            <span class="city">北京</span>
+            <input id="addr" value="中关村地铁站" placeholder="输入地铁站/小区/地址" autocomplete="off" list="addrList" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="price-pick" id="pricePick">
+            <span class="chip" data-min="0" data-max="3000">≤3000</span>
+            <span class="chip active" data-min="3000" data-max="6000">3000-6000</span>
+            <span class="chip" data-min="6000" data-max="10000">6000-10000</span>
+            <span class="chip" data-min="0" data-max="99999">不限</span>
+          </div>
+        </div>
+        <div class="row">
+          <div class="seg-wrap">
+            <div class="seg-label">搜索半径</div>
+            <div class="seg" id="radiusSeg">
+              <button data-r="1000">1km</button>
+              <button class="active" data-r="2000">2km</button>
+              <button data-r="3000">3km</button>
+              <button data-r="5000">5km</button>
+            </div>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn-search" id="searchBtn">查询周边租房</button>
+        </div>
+      </div>
+      <div class="summary" id="summary"></div>
+      <div class="list" id="list"></div>
+    </aside>
+
+    <div class="map-wrap">
+      <div id="map"></div>
+      <div class="map-mask" id="mapMask" style="display:none">
+        <div class="big"></div>
+        <div>正在查询贝壳房源…</div>
+      </div>
+      <div class="legend">
+        <div><span class="dot" style="background:var(--center)"></span>目标地址（起点）</div>
+        <div><span class="dot" style="background:var(--primary)"></span>房源（序号对应列表）</div>
+        <div><span class="dot" style="background:var(--price)"></span>价格标签</div>
+        <div><span class="dot" style="background:var(--primary);opacity:.6"></span>步行路线（沿真实路网走向）</div>
+        <div><span class="dot" style="background:var(--subway)"></span>公交路线</div>
+      </div>
+      <div class="route-info" id="routeInfo" style="display:none">
+        <div class="seg mini" id="navMode">
+          <button class="active" data-mode="walk">步行</button>
+          <button data-mode="transit">公交</button>
+        </div>
+        <span id="routeText">规划中…</span>
+        <span class="x" id="routeClear">✕</span>
+      </div>
+      <div id="diag"></div>
+    </div>
+  </div>
+</div>
+
+<datalist id="addrList"></datalist>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ============================================================
+// 租房地图导航 · UI 原型
+// 底图：Leaflet + 高德栅格瓦片（GCJ-02，webview 已验证可达）
+// 步行数据：高德 MCP maps_direction_walking 预计算的真实值（距离/时长/分段方向）
+// 路线折线：按 steps 方向+距离极坐标拼接，体现真实路网走向，不穿楼
+// 任意地址：预设北京地铁站字典；正式版 Part 3 由后端高德 geocode 解析任意地址
+// ============================================================
+
+// ---- 中心点（可变）----
+let center = { name:"中关村地铁站", lng:116.316467, lat:39.983991 };
+// 当前中心是否为中关村场景（决定能否使用预计算的 WALK_DATA）
+let centerIsZGC = true;
+
+// ---- 北京地铁站预设地址字典（GCJ-02 坐标）----
+const PRESET = {
+  "中关村地铁站":[116.316467,39.983991],
+  "五道口地铁站":[116.3382,39.9925],
+  "海淀黄庄地铁站":[116.31975,39.9858],
+  "知春路地铁站":[116.3345,39.9788],
+  "人民大学地铁站":[116.3089,39.9765],
+  "魏公村地铁站":[116.3262,39.9716],
+  "国家图书馆地铁站":[116.3155,39.978],
+  "国贸地铁站":[116.4635,39.9097],
+  "西二旗地铁站":[116.296,40.058],
+  "望京地铁站":[116.481,40.001],
+  "北土城地铁站":[116.378,39.987],
+  "北京西站":[116.322,39.895]
+};
+// datalist 自动补全
+(function(){
+  const dl=document.getElementById('addrList');
+  Object.keys(PRESET).forEach(k=>{ const o=document.createElement('option'); o.value=k; dl.appendChild(o); });
+})();
+
+// ---- 房源（相对中心点偏移；中心移动时整体平移）----
+const SAMPLE = [
+  { id:1, title:"苏州桥小区·南向一居 拎包入住", community:"苏州桥小区", area:"15㎡", layout:"1室1厅", price:3800, dLng:-0.005647, dLat:0.002409, subway:{name:"苏州桥",line:"4/16号线",walk:180} },
+  { id:2, title:"精装开间 近地铁 拎包入住", community:"海淀黄庄小区", area:"18㎡", layout:"开间", price:4200, dLng:0.003283, dLat:0.001809, subway:{name:"海淀黄庄",line:"4/10号线",walk:120} },
+  { id:3, title:"一室一厅 拎包入住 独立厨卫", community:"中关村东路甲6号", area:"22㎡", layout:"1室1厅", price:4800, dLng:0.004433, dLat:-0.002791, subway:{name:"知春里",line:"10号线",walk:260} },
+  { id:4, title:"朝南一居 独卫 精装修", community:"知春里小区", area:"20㎡", layout:"1室1厅", price:3600, dLng:0.007333, dLat:-0.005691, subway:{name:"知春里",line:"10号线",walk:90} },
+  { id:5, title:"合租主卧 限女生 近地铁", community:"人民大学附近", area:"12㎡", layout:"合租主卧", price:2900, dLng:-0.007567, dLat:-0.007491, subway:{name:"人民大学",line:"10号线",walk:140} },
+  { id:6, title:"一居 精装修 拎包入住", community:"魏公村小区", area:"25㎡", layout:"1室1厅", price:5500, dLng:0.009733, dLat:-0.012391, subway:{name:"魏公村",line:"4号线",walk:200} },
+  { id:7, title:"一室一厅 近地铁 朝南", community:"燕园社区", area:"18㎡", layout:"1室1厅", price:4600, dLng:-0.010667, dLat:0.008809, subway:{name:"北大东门",line:"4号线",walk:170} },
+  { id:8, title:"开间 独立厨卫 精装", community:"华清嘉园", area:"16㎡", layout:"开间", price:5200, dLng:0.021733, dLat:0.008509, subway:{name:"五道口",line:"13号线",walk:110} },
+  { id:9, title:"一居 拎包入住 近地铁", community:"知春路小区", area:"20㎡", layout:"1室1厅", price:4100, dLng:0.018033, dLat:-0.005191, subway:{name:"知春路",line:"10/13号线",walk:150} },
+  { id:10, title:"一室 精装 拎包入住", community:"中关村南三街", area:"14㎡", layout:"1室", price:3300, dLng:-0.000967, dLat:-0.005991, subway:{name:"国家图书馆",line:"4号线",walk:340} }
+];
+
+// ---- 真实步行数据（中关村中心点 → 各房源，高德 MCP maps_direction_walking 预计算）----
+// distance/duration 为高德真实值；steps 用于极坐标拼接近似折线（o=方向, d=距离米）
+const WALK_DATA = {
+  1: { distance:795,  duration:636,  steps:[{o:'北',d:100},{o:'北',d:200},{o:'北',d:51},{o:'西',d:444}] },
+  2: { distance:611,  duration:489,  steps:[{o:'北',d:100},{o:'东北',d:147},{o:'东',d:273},{o:'东',d:50},{o:'西',d:41}] },
+  3: { distance:875,  duration:700,  steps:[{o:'北',d:26},{o:'南',d:376},{o:'',d:315},{o:'北',d:75},{o:'东',d:22},{o:'东南',d:61}] },
+  4: { distance:1292, duration:1034, steps:[{o:'北',d:26},{o:'南',d:376},{o:'',d:542},{o:'南',d:302},{o:'东',d:46}] },
+  5: { distance:1450, duration:1160, steps:[{o:'北',d:26},{o:'西',d:221},{o:'西南',d:797},{o:'南',d:406}] },
+  6: { distance:2080, duration:1664, steps:[{o:'北',d:26},{o:'南',d:906},{o:'',d:25},{o:'',d:571},{o:'东',d:532},{o:'北',d:20}] },
+  7: { distance:1868, duration:1494, steps:[{o:'北',d:100},{o:'北',d:200},{o:'北',d:51},{o:'西',d:382},{o:'北',d:651},{o:'西北',d:36},{o:'西',d:448}] },
+  8: { distance:2769, duration:2215, steps:[{o:'北',d:100},{o:'东北',d:147},{o:'东',d:1401},{o:'',d:181},{o:'东北',d:675},{o:'东',d:67},{o:'北',d:198}] },
+  9: { distance:2456, duration:1965, steps:[{o:'北',d:26},{o:'南',d:376},{o:'',d:1418},{o:'南',d:326},{o:'东',d:140},{o:'北',d:102},{o:'西',d:10},{o:'西',d:58}] },
+  10:{ distance:793,  duration:634,  steps:[{o:'北',d:26},{o:'南',d:647},{o:'西',d:20},{o:'西',d:100}] }
+};
+
+// 方向 → 角度（正北=0°，顺时针）
+const ANG = { '北':0, '东北':45, '东':90, '东南':135, '南':180, '西南':225, '西':270, '西北':315 };
+
+// ---- 坐标工具 ----
+// 高德坐标顺序 [lng, lat]；Leaflet 需要 [lat, lng]
+function posOf(r){ return [ center.lng + r.dLng, center.lat + r.dLat ]; }       // [lng, lat]
+function latLng(r){ return [ center.lat + r.dLat, center.lng + r.dLng ]; }       // [lat, lng] for Leaflet
+function centerLatLng(){ return [ center.lat, center.lng ]; }
+
+function haversine(lng1,lat1,lng2,lat2){
+  const R=6371000, toRad=d=>d*Math.PI/180;
+  const dLat=toRad(lat2-lat1), dLng=toRad(lng2-lng1);
+  const a=Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLng/2)**2;
+  return Math.round(R*2*Math.atan2(Math.sqrt(a), Math.sqrt(1-a)));
+}
+function straightDist(r){ return haversine(center.lng, center.lat, center.lng+r.dLng, center.lat+r.dLat); }
+
+// 步行路线折线：从中心点出发，按 steps 方向+距离极坐标累加，末段连到真实终点修正累积误差
+function walkPolyline(r){
+  const wd = WALK_DATA[r.id];
+  if(!wd) return null;
+  let lng=center.lng, lat=center.lat;
+  const pts=[[lat,lng]];
+  let lastAng=0;
+  const R=111320;
+  wd.steps.forEach(s=>{
+    let ang = (s.o && ANG[s.o]!==undefined) ? ANG[s.o] : lastAng;
+    lastAng = ang;
+    const rad=ang*Math.PI/180;
+    lat += s.d*Math.cos(rad)/R;
+    lng += s.d*Math.sin(rad)/(R*Math.cos(lat*Math.PI/180));
+    pts.push([lat,lng]);
+  });
+  pts.push(latLng(r)); // 修正累积误差，强制连到真实终点
+  return pts;
+}
+
+// ---- 诊断条 ----
+function diag(kind, msg){
+  const el=document.getElementById('diag');
+  el.className = kind;
+  el.innerHTML = msg;
+  el.style.display='block';
+}
+window.addEventListener('error', e=> diag('err','脚本错误: '+(e.message||'未知错误')+'<small>若持续出现，请 F12 查看控制台</small>'));
+window.addEventListener('unhandledrejection', e=> diag('err','Promise 错误: '+(e.reason&&e.reason.message||e.reason)));
+
+// ---- 地图（Leaflet + 高德栅格瓦片 GCJ-02）----
+const map = L.map('map', { zoomControl:true, attributionControl:false }).setView(centerLatLng(), 14);
+L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
+  subdomains:'1234', maxZoom:18, detectRetina:true, keepBuffer:2
+}).addTo(map);
+
+let centerMarker=null, markersMap={}, currentFiltered=[], activeId=null, navMode='walk', currentRouteR=null;
+let routeLayer=null;
+
+const $list=document.getElementById('list');
+const $summary=document.getElementById('summary');
+const $mask=document.getElementById('mapMask');
+const $routeInfo=document.getElementById('routeInfo');
+const $routeText=document.getElementById('routeText');
+const $demoState=document.getElementById('demoState');
+const $searchBtn=document.getElementById('searchBtn');
+
+// ---- 标记图标 ----
+function rentalIconHtml(idx, sel, price){
+  return `<div class="rental-pin ${sel?'sel':''}"><div class="num">${idx}</div><div class="tag">¥${price}</div></div>`;
+}
+function centerIconHtml(){
+  return `<div class="center-pin"><div class="dot"></div><div class="lbl">${center.name}</div></div>`;
+}
+function rentalIcon(idx,sel,price){
+  return L.divIcon({ className:'', html:rentalIconHtml(idx,sel,price), iconSize:[48,42], iconAnchor:[24,13] });
+}
+function centerIcon(){
+  return L.divIcon({ className:'', html:centerIconHtml(), iconSize:[90,28], iconAnchor:[45,7] });
+}
+
+function renderCenterMarker(){
+  if(centerMarker){ map.removeLayer(centerMarker); centerMarker=null; }
+  centerMarker = L.marker(centerLatLng(), { icon:centerIcon(), zIndexOffset:1000 }).addTo(map);
+}
+
+// ---- 信息窗 ----
+function popupHtml(r, idx){
+  const wd = centerIsZGC ? WALK_DATA[r.id] : null;
+  const walkDist = wd ? wd.distance : straightDist(r);
+  const walkMins = wd ? Math.max(1,Math.round(wd.duration/60)) : Math.max(1,Math.round(walkDist/80));
+  return `<div class="pop">
+    <div class="p-top">
+      <div class="p-title">${idx}. ${r.title}</div>
+      <div class="p-price">¥${r.price}<span class="u">/月</span></div>
+    </div>
+    <div class="p-sub">${r.community} · ${r.layout} · ${r.area}</div>
+    <hr/>
+    <div class="p-line">📍 距 ${center.name} 步行 ${walkDist}m · 约 ${walkMins} 分钟 ${wd?'<span class="real">(高德实测)</span>':'(直线估算)'}</div>
+    <div class="p-line">🚇 最近 <span class="em">${r.subway.name}</span>(${r.subway.line}) 步行 ${r.subway.walk}m</div>
+    <div class="p-acts">
+      <button class="btn-nav" data-nav="${r.id}">导航到这里</button>
+      <a class="btn-link" href="https://ke.com/" target="_blank" rel="noopener">贝壳详情 ↗</a>
+    </div>
+  </div>`;
+}
+
+function renderMarkers(filtered){
+  Object.values(markersMap).forEach(m=>map.removeLayer(m));
+  markersMap={};
+  filtered.forEach((r,i)=>{
+    const idx=i+1;
+    const m=L.marker(latLng(r), { icon:rentalIcon(idx,false,r.price), zIndexOffset:100 }).addTo(map);
+    m.on('click', ()=>{
+      selectRental(r.id, false);
+      openInfo(r, idx);
+    });
+    markersMap[r.id]=m;
+  });
+}
+
+function openInfo(r, idx){
+  const m=markersMap[r.id];
+  if(!m) return;
+  m.bindPopup(popupHtml(r,idx), { closeOnClick:true, offset:[0,-18], maxWidth:280 }).openPopup();
+}
+
+function selectRental(id, fly){
+  activeId=id;
+  const r=SAMPLE.find(s=>s.id===id); if(!r) return;
+  // 刷新标记选中态
+  currentFiltered.forEach((sr,i)=>{
+    const m=markersMap[sr.id]; if(!m) return;
+    m.setIcon(rentalIcon(i+1, sr.id===id, sr.price));
+  });
+  document.querySelectorAll('.card').forEach(c=>c.classList.toggle('active', +c.dataset.id===id));
+  const card=document.querySelector(`.card[data-id="${id}"]`);
+  if(card) card.scrollIntoView({ behavior:'smooth', block:'nearest' });
+  if(fly){
+    map.flyTo(latLng(r), 15, { duration:0.5 });
+    setTimeout(()=> openInfo(r, currentFiltered.indexOf(r)+1), 520);
+  }
+}
+
+// ---- 路线 ----
+function drawRoute(r){
+  clearRouteLayers();
+  currentRouteR=r;
+  $routeInfo.style.display='flex';
+  const wd = centerIsZGC ? WALK_DATA[r.id] : null;
+  if(navMode==='walk'){
+    if(wd){
+      const pts=walkPolyline(r);
+      routeLayer=L.polyline(pts, { color:'#2b6cb0', weight:4, dashArray:'6 8', opacity:.85 }).addTo(map);
+      const mins=Math.max(1, Math.round(wd.duration/60));
+      $routeText.textContent=`步行 ${wd.distance}m · 约 ${mins} 分钟 (高德实测)`;
+      map.fitBounds(routeLayer.getBounds(), { padding:[60,60], maxZoom:16 });
+    } else {
+      // 当前中心点无预计算数据，降级：直线 + 估算
+      const d=Math.round(straightDist(r)*1.3);
+      routeLayer=L.polyline([centerLatLng(), latLng(r)], { color:'#2b6cb0', weight:4, dashArray:'6 8', opacity:.6 }).addTo(map);
+      $routeText.textContent=`步行约 ${d}m · 约 ${Math.max(1,Math.round(d/80))} 分钟 (示意)`;
+      map.fitBounds(routeLayer.getBounds(), { padding:[60,60], maxZoom:16 });
+    }
+  } else {
+    // 公交：距离<800m 建议步行；否则估算公交方案
+    const straight = straightDist(r);
+    if(straight < 800){
+      if(wd){
+        routeLayer=L.polyline(walkPolyline(r), { color:'#38a169', weight:3, opacity:.5, dashArray:'4 6' }).addTo(map);
+      } else {
+        routeLayer=L.polyline([centerLatLng(), latLng(r)], { color:'#38a169', weight:3, opacity:.5, dashArray:'4 6' }).addTo(map);
+      }
+      $routeText.textContent='距离较近，建议步行';
+    } else {
+      const baseDur = wd ? wd.duration : straight*1.3/80*60;
+      const busMins = Math.max(8, Math.round(baseDur*0.45/60)+5);
+      const tf = busMins>20 ? 1 : 0;
+      if(wd){
+        routeLayer=L.polyline(walkPolyline(r), { color:'#38a169', weight:4, opacity:.85 }).addTo(map);
+      } else {
+        routeLayer=L.polyline([centerLatLng(), latLng(r)], { color:'#38a169', weight:4, opacity:.7 }).addTo(map);
+      }
+      $routeText.textContent=`公交 约 ${busMins} 分钟${tf?` · 换乘 ${tf} 次`:''}`;
+      map.fitBounds(routeLayer.getBounds(), { padding:[60,60], maxZoom:15 });
+    }
+  }
+}
+
+function clearRouteLayers(){
+  if(routeLayer){ map.removeLayer(routeLayer); routeLayer=null; }
+  currentRouteR=null;
+}
+function hideRoute(){
+  clearRouteLayers();
+  $routeInfo.style.display='none';
+}
+
+// 信息窗「导航到这里」按钮：事件委托（popup 内容冒泡到 document）
+document.addEventListener('click', e=>{
+  const btn = e.target.closest('[data-nav]');
+  if(btn){
+    const id=+btn.dataset.nav;
+    const r=SAMPLE.find(s=>s.id===id);
+    if(r) drawRoute(r);
+  }
+});
+document.getElementById('routeClear').onclick = hideRoute;
+document.getElementById('navMode').addEventListener('click', e=>{
+  if(e.target.tagName==='BUTTON'){
+    document.querySelectorAll('#navMode button').forEach(b=>b.classList.remove('active'));
+    e.target.classList.add('active');
+    navMode = e.target.dataset.mode;
+    if(currentRouteR) drawRoute(currentRouteR);
+  }
+});
+
+// ---- 列表 ----
+function renderList(filtered){
+  $list.innerHTML='';
+  filtered.forEach((r,i)=>{
+    const idx=i+1;
+    const d=straightDist(r);
+    const wd = centerIsZGC ? WALK_DATA[r.id] : null;
+    const el=document.createElement('div');
+    el.className='card'; el.dataset.id=r.id;
+    el.innerHTML=`
+      <div class="c-top">
+        <span class="idx">${idx}</span>
+        <span class="title">${r.community}·${r.title.split('·')[0]}</span>
+        <span class="price">¥${r.price}<span class="u">/月</span></span>
+      </div>
+      <div class="c-mid">
+        <span>${r.layout} · ${r.area}</span>
+        <span class="badge dist">${wd?`步行 ${wd.distance}m`:`直线 ${d}m`}</span>
+      </div>
+      <div class="c-bot"><span class="badge subway">🚇 ${r.subway.name} ${r.subway.line}</span> 步行 ${r.subway.walk}m</div>
+    `;
+    el.onclick = ()=> selectRental(r.id, true);
+    $list.appendChild(el);
+  });
+}
+
+// ---- 过滤 ----
+function getFiltered(){
+  const chip=document.querySelector('#pricePick .chip.active');
+  const min=+chip.dataset.min, max=+chip.dataset.max;
+  const radius=+document.querySelector('#radiusSeg button.active').dataset.r;
+  return SAMPLE.filter(r=> r.price>=min && r.price<=max && straightDist(r)<=radius);
+}
+
+// ---- 渲染结果 ----
+function renderResults(filtered, opts={}){
+  currentFiltered = filtered;
+  renderCenterMarker();
+  renderMarkers(filtered);
+  renderList(filtered);
+  hideRoute();
+  activeId=null;
+  $mask.style.display='none';
+  if(filtered.length){
+    $summary.innerHTML = `<span class="count">${filtered.length}</span> 条房源${opts.hint?` · <span class="hint">${opts.hint}</span>`:''}`;
+    fitTo(filtered);
+  } else {
+    applyEmpty();
+  }
+}
+function fitTo(filtered){
+  const bounds=L.latLngBounds([centerLatLng(), ...filtered.map(latLng)]);
+  map.fitBounds(bounds, { padding:[80,80], maxZoom:16 });
+}
+
+function renderSkeleton(){
+  $list.innerHTML='';
+  for(let i=0;i<6;i++){
+    const d=document.createElement('div'); d.className='skel-card';
+    d.innerHTML=`<div class="skel p"></div><div class="skel l1"></div><div class="skel l2"></div><div class="skel l3"></div>`;
+    $list.appendChild(d);
+  }
+  $summary.innerHTML='正在查询…';
+}
+function applyEmpty(){
+  $list.innerHTML=`<div class="state-view">
+    <span class="ico">🔍</span>
+    <h4>该范围没有匹配房源</h4>
+    <div>试试调高预算或扩大半径，或换个地址。</div>
+  </div>`;
+  $summary.innerHTML='<span class="err">无结果</span>';
+}
+function stateView(kind){
+  const m={
+    beike:{ ico:'🔒', h4:'贝壳需要登录或验证', t:'触发了验证码，请在 Chrome 中登录 ke.com 并完成验证后重试。', btn:'打开 Chrome 登录 ke.com', cls:'err-warning' },
+    quota:{ ico:'🚦', h4:'地图服务调用已达上限', t:'高德 API 配额超限，请稍后再试。', btn:'稍后重试', cls:'err-danger' },
+  };
+  const s=m[kind];
+  return `<div class="state-view ${s.cls||''}">
+    <span class="ico">${s.ico}</span>
+    <h4>${s.h4}</h4>
+    <div>${s.t}</div>
+    ${s.btn?`<div class="act"><button class="primary">${s.btn}</button></div>`:''}
+  </div>`;
+}
+function applyState(st){
+  Object.values(markersMap).forEach(m=>map.removeLayer(m)); markersMap={};
+  hideRoute();
+  if(st==='normal'){ renderResults(getFiltered()); }
+  else if(st==='loading'){ renderSkeleton(); $mask.style.display='flex'; }
+  else if(st==='empty'){ applyEmpty(); $mask.style.display='none'; renderCenterMarker(); map.setView(centerLatLng(),14); }
+  else { $list.innerHTML=stateView(st); $mask.style.display='none'; $summary.innerHTML=`<span class="err">${{beike:'贝壳未登录',quota:'配额超限'}[st]}</span>`; renderCenterMarker(); map.setView(centerLatLng(),14); }
+}
+
+// ---- 查询：预设地址字典匹配 ----
+function runQuery(){
+  const addr=document.getElementById('addr').value.trim();
+  if(!addr){ renderResults(getFiltered()); return; }
+  const btn=$searchBtn;
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span> 查询中';
+  applyState('loading');
+  setTimeout(()=>{
+    btn.disabled=false; btn.innerHTML='查询周边租房';
+    $demoState.value='normal';
+    // 匹配预设地址
+    let matched=null, key=null;
+    for(const k in PRESET){
+      if(addr===k || addr.includes(k) || k.includes(addr)){ matched=PRESET[k]; key=k; break; }
+    }
+    if(matched){
+      center={ name:key, lng:matched[0], lat:matched[1] };
+      centerIsZGC = (key.indexOf('中关村')>=0);
+      renderResults(getFiltered(), { hint:key + (centerIsZGC?'':' · 步行数据为估算') });
+    } else {
+      // 不在字典里，保留当前中心，提示
+      renderResults(getFiltered(), { hint:'演示原型仅含预设地铁站，已用当前中心。正式版支持任意地址' });
+    }
+  }, 1000);
+}
+
+// ---- 事件 ----
+document.getElementById('pricePick').addEventListener('click', e=>{
+  if(e.target.classList.contains('chip')){
+    document.querySelectorAll('#pricePick .chip').forEach(c=>c.classList.remove('active'));
+    e.target.classList.add('active');
+    renderResults(getFiltered());
+  }
+});
+document.getElementById('radiusSeg').addEventListener('click', e=>{
+  if(e.target.tagName==='BUTTON'){
+    document.querySelectorAll('#radiusSeg button').forEach(b=>b.classList.remove('active'));
+    e.target.classList.add('active');
+    renderResults(getFiltered());
+  }
+});
+$demoState.addEventListener('change', e=> applyState(e.target.value));
+$searchBtn.addEventListener('click', runQuery);
+document.getElementById('addr').addEventListener('keydown', e=>{ if(e.key==='Enter') runQuery(); });
+
+// ---- 初始化 ----
+renderResults(getFiltered());
+</script>
+</body>
+</html>
