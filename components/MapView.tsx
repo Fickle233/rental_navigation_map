@@ -90,19 +90,11 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ---- center 变化 ----
-  useEffect(() => {
-    if (!mapRef.current) return;
-    const c = center.lnglat;
-    mapRef.current.setCenter([c.lng, c.lat]);
-    renderCenterMarker();
-  }, [center.name, center.lnglat.lng, center.lnglat.lat]);
-
-  // ---- rentals 变化 ----
+  // ---- center 或 rentals 变化 → 重新渲染地图（合并成一个 useEffect 避免两次 setCenter 冲突）----
   useEffect(() => {
     if (!mapRef.current) return;
     renderAll();
-  }, [rentals]);
+  }, [rentals, center.name, center.lnglat.lng, center.lnglat.lat]);
 
   // ---- navMode 变化 → 重画当前路线 ----
   useEffect(() => {
@@ -191,14 +183,19 @@ const MapView = forwardRef<MapViewHandle, Props>(function MapView(
   function fitTo() {
     const map = mapRef.current, AMap = ARef.current;
     if (!map || !AMap) return;
-    const list = rentalsRef.current.filter((r) => r.lnglat);
-    if (list.length === 0) return;
     const c = centerRef.current.lnglat;
-    const pts = [[c.lng, c.lat], ...list.map((r) => [r.lnglat!.lng, r.lnglat!.lat])];
-    const minLng = Math.min(...pts.map((p) => p[0])), maxLng = Math.max(...pts.map((p) => p[0]));
-    const minLat = Math.min(...pts.map((p) => p[1])), maxLat = Math.max(...pts.map((p) => p[1]));
-    const bounds = new AMap.Bounds(new AMap.LngLat(minLng, minLat), new AMap.LngLat(maxLng, maxLat));
-    map.setBounds(bounds, false, [80, 80, 80, 80], 16);
+    const list = rentalsRef.current.filter((r) => r.lnglat);
+    if (list.length === 0) {
+      // 无房源：以新地址为中心，zoom 14（immediately=true 立即生效）
+      map.setCenter([c.lng, c.lat], true);
+      map.setZoom(14, true);
+      return;
+    }
+    // 有房源：以新地址为中心，按最远房源距离自适应缩放（不再用 setBounds 算几何中心）
+    const maxDist = Math.max(...list.map((r) => r.straightDistance || 0));
+    const zoom = maxDist > 3000 ? 12 : maxDist > 1500 ? 13 : maxDist > 800 ? 14 : 15;
+    map.setCenter([c.lng, c.lat], true);
+    map.setZoom(zoom, true);
   }
 
   function popupHtml(r: Rental, idx: number) {

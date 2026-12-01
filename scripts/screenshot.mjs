@@ -7,14 +7,9 @@ mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 
-// 捕获控制台错误（用于测试验证）
+// 捕获控制台错误
 const errors = [];
-const logs = [];
-page.on('console', (msg) => {
-  const t = msg.text();
-  if (msg.type() === 'error') errors.push(t);
-  if (t.startsWith('[walk]') || t.startsWith('[transit]')) logs.push(t);
-});
+page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
 page.on('pageerror', (err) => errors.push('PAGEERROR: ' + err.message));
 
 console.log('1. 打开 localhost:3000 ...');
@@ -69,19 +64,25 @@ if (firstCard) {
   console.log('   [警告] 未找到房源卡片');
 }
 
-// 截图 5：错误状态（切换到不存在的地址看空状态）—— 可选
-await page.goto('http://localhost:3000', { waitUntil: 'domcontentloaded' });
-await page.waitForTimeout(1000);
-// 填入冷门地址触发空（mock 会返回全部，不一定空，跳过）
+// 截图 5：切换地址 → 地图飞到新位置 + 新房源
+console.log('5. 切换地址到「五道口地铁站」演示...');
+await page.fill('input[placeholder*="地址"]', '');
+await page.fill('input[placeholder*="地址"]', '五道口地铁站');
+await page.click('.btn-search');
+await page.waitForFunction(
+  () => { const s = document.querySelector('.summary'); return s && !/正在查询/.test(s.textContent || ''); },
+  { timeout: 25000 }
+).catch(() => {});
+await page.waitForTimeout(2000); // 等地图飞行 + 渲染
+await page.screenshot({ path: `${OUT}/05-address-switch.png` });
+console.log('   -> 05-address-switch.png');
 
-console.log('\n=== 控制台错误（若有）===');
+console.log('\n=== 控制台错误 ===');
 if (errors.length === 0) {
   console.log('无错误 ✓');
 } else {
   errors.slice(0, 10).forEach((e) => console.log(' -', e));
 }
-console.log('\n=== 路线调试日志 ===');
-logs.forEach((l) => console.log(' ', l));
 
 await browser.close();
-console.log('\n截图完成，保存到', OUT);
+console.log('\n截图完成，5 张保存到', OUT);

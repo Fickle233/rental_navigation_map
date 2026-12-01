@@ -112,6 +112,7 @@
   .state-view.err-warning{border-left:3px solid var(--warning)}
   .state-view.err-danger{border-left:3px solid var(--danger)}
   .map-mask{position:absolute;inset:0;background:rgba(255,255,255,.6);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;z-index:500;font-size:13px;color:var(--text-2)}
+  .toast{position:absolute;left:50%;top:16px;transform:translateX(-50%);background:#fff8e1;border:1px solid #ffd54f;color:#8a6d00;padding:10px 16px;border-radius:8px;font-size:13px;z-index:600;box-shadow:0 4px 12px rgba(0,0,0,.12);max-width:80%;text-align:center}
   .map-mask .big{width:32px;height:32px;border:3px solid var(--skeleton);border-top-color:var(--primary);border-radius:50%;animation:spin .8s linear infinite}
   .legend{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.95);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;color:var(--text-2);z-index:400;box-shadow:0 2px 8px rgba(0,0,0,.08)}
   .legend div{display:flex;align-items:center;gap:6px;margin:2px 0}
@@ -221,6 +222,7 @@
 
     <div class="map-wrap">
       <div id="map"></div>
+      <div class="toast" id="addrToast" style="display:none"></div>
       <div class="map-mask" id="mapMask" style="display:none">
         <div class="big"></div>
         <div>正在查询贝壳房源…</div>
@@ -261,20 +263,38 @@ let center = { name:"中关村地铁站", lng:116.316467, lat:39.983991 };
 // 当前中心是否为中关村场景（决定能否使用预计算的 WALK_DATA）
 let centerIsZGC = true;
 
-// ---- 北京地铁站预设地址字典（GCJ-02 坐标）----
+// ---- 北京地铁站预设地址字典（GCJ-02 坐标，高德 MCP maps_geo 真实解析）----
 const PRESET = {
   "中关村地铁站":[116.316467,39.983991],
-  "五道口地铁站":[116.3382,39.9925],
   "海淀黄庄地铁站":[116.31975,39.9858],
   "知春路地铁站":[116.3345,39.9788],
   "人民大学地铁站":[116.3089,39.9765],
   "魏公村地铁站":[116.3262,39.9716],
   "国家图书馆地铁站":[116.3155,39.978],
-  "国贸地铁站":[116.4635,39.9097],
-  "西二旗地铁站":[116.296,40.058],
-  "望京地铁站":[116.481,40.001],
+  "五道口地铁站":[116.3382,39.9925],
   "北土城地铁站":[116.378,39.987],
-  "北京西站":[116.322,39.895]
+  "西二旗地铁站":[116.296,40.058],
+  "西直门地铁站":[116.355426,39.940474],
+  "东直门地铁站":[116.435842,39.941626],
+  "西单地铁站":[116.374276,39.907379],
+  "朝阳门地铁站":[116.434508,39.924487],
+  "复兴门地铁站":[116.356866,39.907242],
+  "三元桥地铁站":[116.456997,39.961508],
+  "芍药居地铁站":[116.435914,39.977636],
+  "雍和宫地铁站":[116.417537,39.949333],
+  "王府井地铁站":[116.411571,39.908069],
+  "前门地铁站":[116.397937,39.900192],
+  "北京站地铁站":[116.427287,39.904983],
+  "大望路地铁站":[116.475783,39.908287],
+  "国贸地铁站":[116.4635,39.9097],
+  "望京地铁站":[116.481,40.001],
+  "亮马桥地铁站":[116.462156,39.949381],
+  "团结湖地铁站":[116.460186,39.933734],
+  "公主坟地铁站":[116.31029,39.907478],
+  "五棵松地铁站":[116.273987,39.907456],
+  "奥林匹克公园地铁站":[116.391758,40.002207],
+  "北京西站地铁站":[116.322,39.895],
+  "北京南站地铁站":[116.379008,39.865012]
 };
 // datalist 自动补全
 (function(){
@@ -619,6 +639,16 @@ function applyState(st){
   else { $list.innerHTML=stateView(st); $mask.style.display='none'; $summary.innerHTML=`<span class="err">${{beike:'贝壳未登录',quota:'配额超限'}[st]}</span>`; renderCenterMarker(); map.setView(centerLatLng(),14); }
 }
 
+// ---- Toast 提示 ----
+let toastTimer=null;
+function showToast(msg, ms=3500){
+  const t=document.getElementById('addrToast');
+  if(!t) return;
+  t.textContent=msg; t.style.display='block';
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>{ t.style.display='none'; }, ms);
+}
+
 // ---- 查询：预设地址字典匹配 ----
 function runQuery(){
   const addr=document.getElementById('addr').value.trim();
@@ -639,8 +669,9 @@ function runQuery(){
       centerIsZGC = (key.indexOf('中关村')>=0);
       renderResults(getFiltered(), { hint:key + (centerIsZGC?'':' · 步行数据为估算') });
     } else {
-      // 不在字典里，保留当前中心，提示
-      renderResults(getFiltered(), { hint:'演示原型仅含预设地铁站，已用当前中心。正式版支持任意地址' });
+      // 不在字典里：保留当前中心，弹醒目 toast 提示
+      renderResults(getFiltered(), { hint:'未匹配预设地址，已用当前中心' });
+      showToast('「' + addr + '」不在演示原型的预设地址内（含 ' + Object.keys(PRESET).length + ' 个北京地铁站）。正式版（localhost:3000）支持任意地址解析。可试试下拉列表里的地址。');
     }
   }, 1000);
 }

@@ -22,6 +22,10 @@
 右上角浮层可切换「步行 / 公交」，公交模式调用高德 Transfer 插件规划换乘方案，显示预估时长与换乘次数。
 ![公交导航](docs/screenshots/04-transit-route.png)
 
+### 5. 切换地址 → 地图实时飞行
+更换目标地址后重新查询，地图自动飞到新位置，房源列表与地图标记同步刷新。下图从「中关村」切换到「五道口地铁站」，地图飞至五道口周边（清华大学/北京语言大学），4 条新房源打点呈现。
+![地址切换](docs/screenshots/05-address-switch.png)
+
 ## 功能特性
 
 - **地址搜索**：输入地铁站/小区/地名，查询周边租房
@@ -118,7 +122,7 @@ rental_navigation_map/
 │       ├── rental-provider.ts  # 数据源接口 + 错误类型
 │       ├── mock-provider.ts    # 演示数据（30 条北京房源）
 │       └── shell-provider.ts   # opencli 贝壳适配
-├── mockups/                    # UI 原型（Part 2 设计阶段产物）
+├── mockups/index.html          # UI 交互原型（Leaflet + 高德瓦片，设计阶段产物）
 ├── docs/screenshots/           # 效果图
 ├── scripts/screenshot.mjs      # Playwright 截图脚本
 ├── REQUIREMENTS.md             # 需求文档（Part 1）
@@ -223,7 +227,7 @@ npx playwright install chromium   # 首次需下载浏览器
 node scripts/screenshot.mjs
 ```
 
-脚本会自动截取 4 个关键状态（总览 / 信息窗 / 步行导航 / 公交导航）并捕获控制台错误。截图保存到 `docs/screenshots/`。
+脚本会自动截取 5 个关键状态（总览 / 信息窗 / 步行导航 / 公交导航 / 地址切换）并捕获控制台错误。截图保存到 `docs/screenshots/`。
 
 **测试结果：** 全部状态截图成功，控制台无错误。
 
